@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import re
 import ssl
+import socket
 from typing import Any
 
 import aiohttp
@@ -286,8 +287,15 @@ class DaedalusApi:
     # ------------------------------------------------------------------ LAN --
     def _get_lan_session(self) -> aiohttp.ClientSession:
         if self._lan_session is None:
+            # Issue #12 / PR #13 review: retain TCP keepalive without WS PINGs.
+            socket_options = [
+                (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1),
+                (socket.IPPROTO_TCP, getattr(socket, "TCP_KEEPIDLE", 20), 20),
+                (socket.IPPROTO_TCP, getattr(socket, "TCP_KEEPINTVL", 10), 10),
+                (socket.IPPROTO_TCP, getattr(socket, "TCP_KEEPCNT", 3), 3),
+            ]
             self._lan_session = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(force_close=True),
+                connector=aiohttp.TCPConnector(force_close=True, socket_options=socket_options),
                 timeout=_REQUEST_TIMEOUT,
                 trace_configs=[_no_redirects_trace()],
             )
