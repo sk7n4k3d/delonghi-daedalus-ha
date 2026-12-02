@@ -392,7 +392,8 @@ class DaedalusApi:
         session = self._get_lan_session()
         try:
             async with asyncio.timeout(15):
-                ws = await session.ws_connect(url, ssl=pin, heartbeat=20)
+                # Issue #12: the device drops idle WS connections when aiohttp sends PINGs.
+                ws = await session.ws_connect(url, ssl=pin, heartbeat=None)
         except aiohttp.ServerFingerprintMismatch:
             raise DaedalusLanIdentityError(
                 "LAN certificate changed. Verify the machine identity and update the certificate in Reconfigure."
