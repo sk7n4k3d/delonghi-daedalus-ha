@@ -7,7 +7,7 @@ Home Assistant custom integration for **modern De'Longhi machines** that ship th
 > **Status: beta.** Monitor the machine over the local network or with optional
 > read-only cloud telemetry.
 
-This README describes the Daedalus **0.5.2** source tree. Check the
+This README describes the Daedalus **0.5.3** source tree. Check the
 [latest published release](https://github.com/sk7n4k3d/delonghi-daedalus-ha/releases/latest)
 for the available version. See the [tagged v0.4.7 README](https://github.com/sk7n4k3d/delonghi-daedalus-ha/blob/v0.4.7/README.md)
 for that release's setup and limitations.
@@ -83,8 +83,8 @@ for certificate verification, reconfiguration and interpreting availability.
 ### Brewing statistics
 
 Enable **Read-only cloud telemetry** to see lifetime brewing counters on
-compatible machines. Daedalus 0.5.2 also exposes these statistics when the
-machine reports them.
+compatible machines. The device page also shows when the machine last reported
+its status or statistics, when that timestamp is available.
 
 - **Time of day.** Enable **Reported brewing time buckets** among the disabled
   diagnostics on the device page. The sensor's state is the number of intervals
@@ -92,8 +92,9 @@ machine reports them.
   [Brewing hours dashboard guide](https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/daedalus-brewing-hours.md)
 - **By drink and temperature.** Enable the individual recipe counters you want
   on the device page. Mapped recipes show their names on recognized models, and
-  other recipes show their IDs. **Hot brew count** and **Cold brew count** are
-  enabled by default when reported.
+  other recipes show their IDs. On the PrimaDonna Aromatic ECAM63070, verified
+  labels include Espresso, Cappuccino Mix, Latte Macchiato and Galão. **Hot brew
+  count** and **Cold brew count** are enabled by default when reported.
   [Drink statistics dashboard guide](https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/daedalus-drink-statistics.md)
 
 ### Upgrading from 0.4.7

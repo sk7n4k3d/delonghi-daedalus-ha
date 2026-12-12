@@ -4,7 +4,18 @@ Packaging mirror of `custom_components/delonghi_daedalus/` from
 [`delonghi-ha`](https://github.com/sk7n4k3d/delonghi-ha). Full history lives
 upstream; the Daedalus entries are reproduced here for HACS.
 
-## [Unreleased]
+## [0.5.3]
+
+- Expose Galão and Latte Macchiato recipe counters on PrimaDonna Aromatic
+  ECAM63070 and additional verified recipe names on Eletta Ultra.
+- Show the last status and statistics reports, Idle state, and attached
+  accessory. Expose read-only machine settings and counters where reported.
+- Fix idle LAN disconnects on affected firmware by using TCP keepalive
+  without outgoing WebSocket PINGs.
+- Add a [native dashboard example](https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/daedalus-device-dashboard.md)
+  for machine status, maintenance and recipe counters.
+
+### Documentation
 
 - Le README a maintenant une section **Brewing statistics** qui dit où activer,
   sur la page de l'appareil, les compteurs par tranche horaire, les compteurs par

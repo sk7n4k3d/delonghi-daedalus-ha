@@ -85,6 +85,12 @@
       "cloud_dispensing_error": {
         "name": "Eroare la preparare"
       },
+      "beep_enabled": {
+        "name": "Semnal sonor activat"
+      },
+      "energy_saving_enabled": {
+        "name": "Economie de energie activată"
+      },
       "cloud_broken_grinder": {
         "name": "Râșniță defectă"
       },
@@ -204,6 +210,9 @@
       },
       "cloud_accessory_water": {
         "name": "Accesoriu pentru apă"
+      },
+      "idle": {
+        "name": "În repaus"
       }
     },
     "sensor": {
@@ -215,6 +224,15 @@
       },
       "descale_count": {
         "name": "Număr de decalcifieri"
+      },
+      "coffee_temperature_code": {
+        "name": "Codul temperaturii cafelei"
+      },
+      "grounds_count_raw": {
+        "name": "Contor de zaț (brut)"
+      },
+      "water_total_raw": {
+        "name": "Total apă (brut)"
       },
       "water_filter_registration_count": {
         "name": "Număr de înregistrări ale filtrelor de apă"
@@ -252,14 +270,26 @@
       "recipe_cappuccino_mix_brew_count": {
         "name": "Număr de preparări de Cappuccino Mix"
       },
+      "recipe_galao_brew_count": {
+        "name": "Număr de preparări de Galão"
+      },
       "recipe_filter_coffee_brew_count": {
         "name": "Număr de preparări de Filter Coffee"
+      },
+      "recipe_americano_brew_count": {
+        "name": "Număr de preparări de Americano"
+      },
+      "recipe_flat_white_brew_count": {
+        "name": "Număr de preparări de Flat White"
       },
       "recipe_cappuccino_brew_count": {
         "name": "Număr de preparări de cappuccino"
       },
       "recipe_latte_macchiato_brew_count": {
         "name": "Număr de preparări de Latte Macchiato"
+      },
+      "recipe_tea_brew_count": {
+        "name": "Număr de preparări de ceai"
       },
       "recipe_cafe_con_leche_brew_count": {
         "name": "Număr de preparări de Café con Leche"
@@ -272,6 +302,18 @@
       },
       "recipe_black_eye_brew_count": {
         "name": "Număr de preparări de Black Eye"
+      },
+      "recipe_iced_cappuccino_brew_count": {
+        "name": "Număr de preparări de cappuccino cu gheață"
+      },
+      "recipe_caffelatte_brew_count": {
+        "name": "Număr de preparări de Caffelatte"
+      },
+      "recipe_iced_flat_white_brew_count": {
+        "name": "Număr de preparări de Flat White cu gheață"
+      },
+      "recipe_cold_brew_latte_brew_count": {
+        "name": "Număr de preparări de Cold Brew Latte"
       },
       "recipe_iced_latte_macchiato_brew_count": {
         "name": "Număr de preparări de Latte Macchiato cu gheață"
@@ -401,6 +443,28 @@
       },
       "cloud_auto_turn_off_options": {
         "name": "Intervale pentru oprirea automată (min)"
+      },
+      "last_report": {
+        "name": "Ultima stare raportată"
+      },
+      "statistics_updated": {
+        "name": "Statistici actualizate"
+      },
+      "status_read_at": {
+        "name": "Ultima citire a stării"
+      },
+      "statistics_read_at": {
+        "name": "Ultima citire a statisticilor"
+      },
+      "attached_accessory": {
+        "name": "Accesoriu montat",
+        "state": {
+          "water_spout": "Duză de apă",
+          "hot_carafe": "Carafă pentru lapte cald",
+          "cold_carafe": "Carafă pentru lapte rece",
+          "steam_wand": "Duză de abur",
+          "none": "Niciunul"
+        }
       }
     },
     "select": {
