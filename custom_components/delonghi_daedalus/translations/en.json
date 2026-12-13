@@ -85,6 +85,12 @@
       "cloud_dispensing_error": {
         "name": "Dispensing error"
       },
+      "beep_enabled": {
+        "name": "Beep enabled"
+      },
+      "energy_saving_enabled": {
+        "name": "Energy saving enabled"
+      },
       "cloud_broken_grinder": {
         "name": "Broken grinder"
       },
@@ -204,6 +210,9 @@
       },
       "cloud_accessory_water": {
         "name": "Water accessory"
+      },
+      "idle": {
+        "name": "Idle"
       }
     },
     "sensor": {
@@ -215,6 +224,15 @@
       },
       "descale_count": {
         "name": "Descale count"
+      },
+      "coffee_temperature_code": {
+        "name": "Coffee temperature code"
+      },
+      "grounds_count_raw": {
+        "name": "Grounds count (raw)"
+      },
+      "water_total_raw": {
+        "name": "Water total (raw)"
       },
       "water_filter_registration_count": {
         "name": "Water filter registration count"
@@ -252,14 +270,26 @@
       "recipe_cappuccino_mix_brew_count": {
         "name": "Cappuccino Mix brew count"
       },
+      "recipe_galao_brew_count": {
+        "name": "Galão brew count"
+      },
       "recipe_filter_coffee_brew_count": {
         "name": "Filter Coffee brew count"
+      },
+      "recipe_americano_brew_count": {
+        "name": "Americano brew count"
+      },
+      "recipe_flat_white_brew_count": {
+        "name": "Flat White brew count"
       },
       "recipe_cappuccino_brew_count": {
         "name": "Cappuccino brew count"
       },
       "recipe_latte_macchiato_brew_count": {
         "name": "Latte Macchiato brew count"
+      },
+      "recipe_tea_brew_count": {
+        "name": "Tea brew count"
       },
       "recipe_cafe_con_leche_brew_count": {
         "name": "Café con Leche brew count"
@@ -272,6 +302,18 @@
       },
       "recipe_black_eye_brew_count": {
         "name": "Black Eye brew count"
+      },
+      "recipe_iced_cappuccino_brew_count": {
+        "name": "Iced Cappuccino brew count"
+      },
+      "recipe_caffelatte_brew_count": {
+        "name": "Caffelatte brew count"
+      },
+      "recipe_iced_flat_white_brew_count": {
+        "name": "Iced Flat White brew count"
+      },
+      "recipe_cold_brew_latte_brew_count": {
+        "name": "Cold Brew Latte brew count"
       },
       "recipe_iced_latte_macchiato_brew_count": {
         "name": "Iced Latte Macchiato brew count"
@@ -401,6 +443,28 @@
       },
       "cloud_auto_turn_off_options": {
         "name": "Auto turn-off times (min)"
+      },
+      "last_report": {
+        "name": "Last report"
+      },
+      "statistics_updated": {
+        "name": "Statistics updated"
+      },
+      "status_read_at": {
+        "name": "Last status read"
+      },
+      "statistics_read_at": {
+        "name": "Last statistics read"
+      },
+      "attached_accessory": {
+        "name": "Attached accessory",
+        "state": {
+          "water_spout": "Water spout",
+          "hot_carafe": "Hot milk carafe",
+          "cold_carafe": "Cold milk carafe",
+          "steam_wand": "Steam wand",
+          "none": "None"
+        }
       }
     },
     "select": {

@@ -4,18 +4,28 @@ Packaging mirror of `custom_components/delonghi_daedalus/` from
 [`delonghi-ha`](https://github.com/sk7n4k3d/delonghi-ha). Full history lives
 upstream; the Daedalus entries are reproduced here for HACS.
 
-## [Unreleased]
+## [0.5.3] — 2026-12-13
+
+- **PrimaDonna Aromatic ECAM63070 : compteurs *Galão* et *Latte Macchiato*.**
+  Les compteurs de recette 31 (Galão) et 8 (Latte Macchiato) sont nommés, sur
+  preuve télémétrique. Noms de boissons vérifiés sur modèle ajoutés aussi pour
+  l'Eletta Ultra (dont *Tea* recette 22 et *Iced Flat White* recette 54).
+- **Horodatage du dernier état et des dernières statistiques signalés**, indicateur
+  Idle et accessoire branché. Nouveaux réglages et compteurs en lecture seule quand
+  la machine les rapporte.
+- **Connexion LAN maintenue sans PING WebSocket sortant** (keepalive TCP sur la
+  socket connectée) : corrige les déconnexions à l'idle sur les firmwares concernés.
+- **Exemple de tableau de bord natif** pour l'état machine, l'entretien et les
+  compteurs de recettes :
+  [daedalus-device-dashboard.md](https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/daedalus-device-dashboard.md).
+
+### Documentation
 
 - Le README a maintenant une section **Brewing statistics** qui dit où activer,
   sur la page de l'appareil, les compteurs par tranche horaire, les compteurs par
   recette et les totaux chaud/froid. **Rien de nouveau côté code** : ces entités
   existent depuis la 0.5.2 sur les machines qui publient ces statistiques — elles
   n'étaient simplement pas documentées ailleurs qu'un paragraphe d'une ligne.
-
-## [0.5.1]
-
-- Métadonnées uniquement : la documentation et le suivi des tickets du manifest
-  pointent désormais sur ce dépôt, conformément à l'entrée du catalogue HACS.
 
 ## [0.5.2]
 
@@ -29,6 +39,11 @@ upstream; the Daedalus entries are reproduced here for HACS.
   conformes à la table documentée.
 - La documentation des recettes vérifiées est regroupée dans un seul tableau,
   par machine, pour ne plus pouvoir diverger.
+
+## [0.5.1]
+
+- Métadonnées uniquement : la documentation et le suivi des tickets du manifest
+  pointent désormais sur ce dépôt, conformément à l'entrée du catalogue HACS.
 
 ## [0.5.0]
 
