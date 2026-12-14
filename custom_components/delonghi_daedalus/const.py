@@ -7,135 +7,119 @@ AWS IoT custom authorizer names), equivalent to OAuth client IDs.
 
 from __future__ import annotations
 
-from typing import Final
+from homeassistant.const import Platform
 
-DOMAIN: Final = "delonghi_daedalus"
-MANUFACTURER: Final = "De'Longhi"
+DOMAIN = "delonghi_daedalus"
 
-# --- Gigya (SAP CDC) ---------------------------------------------------------
-GIGYA_BASE_URL: Final = "https://accounts.eu1.gigya.com"
+# --- API endpoints (from daedalus-release.js) ---
 
-# The app ships three production apiKeys (one per Gigya "pool") and switches
-# between them at runtime based on a Flutter-side region flag we can't read
-# from a static manifest dump. All three values are public (meta-data in the
-# APK manifest of `com.delonghigroup.daedalus`), equivalent to OAuth client IDs.
-GIGYA_POOL_EU: Final = "EU"
-GIGYA_POOL_EU_US: Final = "EU_US"
-GIGYA_POOL_CH: Final = "CH"
+API_BASE = "https://bff991f4e6.execute-api.eu-central-1.amazonaws.com/DEV"
+JWT_ENDPOINT = f"{API_BASE}/authentication/generateJWT"
+GATEWAY_INFO_ENDPOINT = f"{API_BASE}/connect/gatewayInfo"
+CLOUD_STATUS_ENDPOINT = f"{API_BASE}/app/v1.0/status"
+CLOUD_STATUS_HISTORY_ENDPOINT = f"{API_BASE}/app/v1.0/status-history"
 
-GIGYA_API_KEYS: Final[dict[str, str]] = {
-    GIGYA_POOL_EU: "4_mXSplGaqrFT0H88TAjqJuA",
-    GIGYA_POOL_EU_US: "3_e5qn7USZK-QtsIso1wCelqUKAK_IVEsYshRIssQ-X-k55haiZXmKWDHDRul2e5Y2",
-    GIGYA_POOL_CH: "3_WP_c8OVu_yOoqYXN3Dq-Oi7nNkbS2bwqS3rQXJ6SPkodgE4FOpyuE_UVlrCuSGEm",
+# --- AWS IoT Core (from AWSConstants.java) ---
+
+IOT_DATA_ENDPOINT = "a2h5f7b3x2m9pl-ats.iot.eu-central-1.amazonaws.com"
+IOT_PORT = 443
+IOT_CLIENT_ID_PREFIX = "HUAWEI_"
+IOT_IOTDATA_PATH = "/mqtt"
+
+# --- Gigya (from AndroidManifest.xml) ---
+
+GIGYA_SITE_ID = "deLonghiGroupEU"
+GIGYA_CONSENT_ID = "844373381250-069e2973-7f34-4540-90a5-3370e0a5c8f2"
+
+# --- App identity ---
+
+APP_ID = "com.delonghigroup.daedalus"
+APP_VERSION = "1.1.30"
+APP_USER_AGENT = "MCLAndroid/1.1.30 (Linux;Android 14)"
+MACHINE_CLOUD_API = "4.1.2"
+MACHINE_CLOUD_API_LAN = "4.1.2"
+
+# --- WebSocket / MQTT keepalive ---
+# The machine tolerates the idle gap, but closing the socket and waiting for
+# coordinator reload drops the local connection with it. Keep the underlying
+# TCP socket alive too so a half-idle connection survives NAT/router timeouts.
+
+WSS_PING_INTERVAL = 30.0  # client-initiated PINGs (was 150s, caused disconnects)
+WSS_PING_TIMEOUT = 30.0  # PONG must arrive within this window
+IOT_KEEPALIVE = 120  # MQTT-level keepalive seconds
+
+# --- MQTT topics (from AppMqttManager.java) ---
+
+TOPIC_STATUS = "app/v1.0/status"
+TOPIC_MACHINE_STATUS_REPORT = "app/v1.0/machineStatusReport"
+TOPIC_MACHINE_CONTROL = "app/v1.0/machineControl"
+TOPIC_MACHINE_CONTROL_RESPONSE = "app/v1.0/machineControlResponse"
+TOPIC_MACHINE_LOG_REPORT = "app/v1.0/machineLogReport"
+
+# --- Telemetry fields (from machineStatus.json) ---
+
+STATUS_FIELDS = [
+    "Status",
+    "ErrorCode",
+    "AlarmCode",
+    "BeanCookingLevel",
+    "BeanIncineratorReminder",
+    "CalcCleanReminder",
+    "DripTrayIndicator",
+    "DripTrayIsAvailable",
+    "FilterCartridgeIndicator",
+    "FilterCartridgeIsAvailable",
+    "WaterTankIndicator",
+    "WaterTankIsAvailable",
+    "GroundsIndicator",
+    "GroundsIsAvailable",
+    "MilkSystemCleanIndicator",
+    "MilkSystemCleanIsAvailable",
+    "MilkFatPercentage",
+    "WaterHardness",
+    "WaterHardnessSetting",
+    "FirmwareVersion",
+    "DeviceName",
+    "CloudAgentVersion",
+]
+
+# --- Config entry keys ---
+
+CONF_EMAIL = "email"
+CONF_PASSWORD = "password"
+CONF_REGION = "region"
+CONF_SERIAL_NUMBER = "serial_number"
+CONF_MACHINE_NAME = "machine_name"
+CONF_JWT = "jwt"
+CONF_SESSION_TOKEN = "session_token"
+CONF_CLIENT_CERT_PEM = "client_cert_pem"
+CONF_CLIENT_KEY_PEM = "client_key_pem"
+CONF_CA_CERT_PEM = "ca_cert_pem"
+CONF_ENABLE_SENSORS = "enable_sensors"
+CONF_ENABLE_DIAGNOSTICS = "enable_diagnostics"
+
+# Regions from AndroidManifest.xml
+REGIONS = {
+    "eu": {"name": "Europe", "url": "https://deelonghi-mobile-eu01.apigee.net/de'longhi"},
+    "us": {"name": "North America", "url": "https://de'longhi-mobile-na01.apigee.net"},
 }
 
-# Keep legacy name for existing callers / tests; points at the default Pool EU.
-GIGYA_API_KEY_PROD: Final = GIGYA_API_KEYS[GIGYA_POOL_EU]
+DEFAULT_REGION = "eu"
 
-# --- AWS API Gateway (REST — devices list, pairing, OTA jobs) ----------------
-# ``8q8c9xktb0`` is the stage the current My Coffee Lounge app talks to; it is
-# the one that answers for mimasek71's account (issue #18) and it insists on
-# the static ``source: mycoffeelounge`` header. ``bm5vp76k69`` came out of the
-# older APK dump and now answers HTTP 403 for everything — kept only as a
-# fallback in case the two stage hosts ever swap back.
-AWS_REST_BASE_URL_PROD: Final = "https://8q8c9xktb0.execute-api.eu-central-1.amazonaws.com/dlg-prod/"
-AWS_REST_BASE_URL_LEGACY_PROD: Final = "https://bm5vp76k69.execute-api.eu-central-1.amazonaws.com/dlg-prod/"
-# Static header the gateway expects next to the bearer token (issue #18).
-AWS_REST_SOURCE_HEADER: Final = "mycoffeelounge"
+# Platforms
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BUTTON, Platform.SELECT, Platform.WATER_HEATER, Platform.CLIMATE]
 
-# --- AWS IoT Core (MQTT 5 over WSS:443) --------------------------------------
-# Custom Lambda token authorizer; password = JWT Gigya.
-AWS_IOT_BROKER_PROD: Final = "a2612mo23mfrw1-ats.iot.eu-central-1.amazonaws.com"
-AWS_IOT_AUTHORIZER_PROD: Final = "dlg-prod-token-authorizer"
+# --- Daedalus espresso pilot (opt-in, disabled by default) ---
 
-# --- LAN fallback WebSocket --------------------------------------------------
-LAN_WS_PATH: Final = "/ws/lan2lan"
-LAN_WS_PORT: Final = 443  # TLS self-signed, trust-all on the app side
-
-# --- Coordinator ------------------------------------------------------------
-CONF_EMAIL: Final = "email"
-CONF_PASSWORD: Final = "password"  # noqa: S105 — config_entry key, not a secret
-CONF_HOST: Final = "host"
-CONF_SERIAL_NUMBER: Final = "serial_number"
-CONF_MACHINE_NAME: Final = "machine_name"
-CONF_MODEL: Final = "model"
-CONF_LAN_TLS_FINGERPRINT: Final = "lan_tls_fingerprint"
-CONF_POOL: Final = "pool"
-CONF_JWT: Final = "jwt"  # noqa: S105
-CONF_SESSION_TOKEN: Final = "session_token"  # noqa: S105
-CONF_SESSION_SECRET: Final = "session_secret"  # noqa: S105
-# Which AUTH frame verb this machine accepted ("AUTH" | "auth", issue #18).
-CONF_LAN_AUTH_MESSAGE: Final = "lan_auth_message"
-# Opt-in read-only cloud telemetry (AWS IoT shadow over MQTT/WSS).
-CONF_CLOUD_TELEMETRY: Final = "cloud_telemetry"
-CONF_DRINK_VISIBILITY: Final = "drink_visibility"
-CONF_DRINK_FAVORITES: Final = "drink_favorites"
-CONF_FAVORITE_DRINK: Final = "favorite_drink"
-CONF_AROMATIC_WARMUP: Final = "aromatic_warmup"
-CONF_AROMATIC_WARMUP_PENDING: Final = "aromatic_warmup_pending"
-
-HOT_CARAFE_RINSE_EVIDENCE_FIELDS: Final = ("Status", "CurrMode", "accessories.CleanHot")
-
-DEFAULT_UPDATE_INTERVAL_SECONDS: Final = 30
-# Cloud shadows change slowly and every fetch is a full MQTT session;
-# 120 s matches the cadence mimasek71 validated on the Eletta Ultra.
-CLOUD_POLL_SECONDS: Final = 120
-# Hard budget for one full cloud hop (REST lookup + MQTT connect + shadows);
-# bounds the background fetch task so a black-holed broker cannot pile up
-# hops (audit #18, D1). It no longer needs to stay under
-# DEFAULT_UPDATE_INTERVAL_SECONDS: the hop runs detached from the refresh
-# (finding 9), so the LAN snapshot never waits on it.
-CLOUD_FETCH_TIMEOUT_SECONDS: Final = 75
-
-
-# Machine settings change infrequently and use their own MQTT session.
-MACHINE_SETTINGS_POLL_SECONDS: Final = 15 * 60
-MACHINE_SETTINGS_RETRY_SECONDS: Final = 60 * 60
-MACHINE_SETTINGS_FETCH_TIMEOUT_SECONDS: Final = 10
-MAINTENANCE_COUNTER_KEYS: Final = {
-    "CalcTotCnt": "descale_count",
-    "FilterTotCnt": "water_filter_registration_count",
-}
-MAINTENANCE_PERCENTAGE_KEYS: Final = {
-    "DecalPerc": "descale_progress",
-    "FilterUsagePerc": "water_filter_usage",
-    "GroundCntPerc": "grounds_container_fill",
-}
-AUTO_OFF_DELAY: Final = "auto_off_delay"
-WATER_FILTER_INSTALLED: Final = "water_filter_installed"
-
-# Reported settings and raw machine statistics use the same read-only shadow.
-MACHINE_SETTING_CODES: Final = {"CoffeeTemp": "coffee_temperature_code"}
-MACHINE_USER_FLAGS: Final = {"SoundEnable": "beep_enabled", "EnergySavingMode": "energy_saving_enabled"}
-RAW_MACHINE_COUNTS: Final = {"CoffeeGroundsCnt": "grounds_count_raw", "WaterTotQty": "water_total_raw"}
-
-
-# Statistics use a separate MQTT session so shadow authorization or timeouts
-# cannot interfere with MachineStatus and MachineCapabilities.
-BREWING_STATISTICS_POLL_SECONDS: Final = 15 * 60
-BREWING_STATISTICS_RETRY_SECONDS: Final = 60 * 60
-BREWING_STATISTICS_FETCH_TIMEOUT_SECONDS: Final = 10
-BREWING_STATISTICS_KEYS: Final = {
-    "Brew": "brew_count",
-    "Stopped": "stopped_brew_count",
-    "InError": "brewing_error_count",
-}
-BREWING_TIME_OF_DAY_KEYS: Final = (
-    "Time0_2",
-    "Time3_5",
-    "Time6_8",
-    "Time9_11",
-    "Time12_14",
-    "Time15_17",
-    "Time18_20",
-    "Time21_23",
-)
-BREWING_CLUSTER_KEYS: Final = {
-    "HOT": "hot_brew_count",
-    "COLD": "cold_brew_count",
-}
-
-# Visibility changes independently of operating status.
-DRINK_VISIBILITY_POLL_SECONDS: Final = 15 * 60
-DRINK_VISIBILITY_RETRY_SECONDS: Final = 60 * 60
-DRINK_VISIBILITY_FETCH_TIMEOUT_SECONDS: Final = 10
+CONF_DAEDALUS_ESPRESSO_PILOT = "daedalus_espresso_pilot"
+# The observed EU appliance only supports this pinned combination.
+DAEDALUS_PILOT_MODEL = "ECAM47080"
+DAEDALUS_PILOT_FIRMWARE = "1.1.25"
+DAEDALUS_PILOT_AGENT = "1.0.9"
+DAEDALUS_PILOT_PROFILE = 1
+DAEDALUS_PILOT_RECIPE = 1
+DAEDALUS_PILOT_COFFEE_QUANTITY = 8
+DAEDALUS_PILOT_WATER_QUANTITY = 160
+DAEDALUS_PILOT_TEMPERATURE = 2
+DAEDALUS_PILOT_AROMA = 5
+DAEDALUS_PILOT_STATUS_MAX_AGE = 6 * 3600
