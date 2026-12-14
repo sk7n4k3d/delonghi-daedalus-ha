@@ -4,6 +4,18 @@ Packaging mirror of `custom_components/delonghi_daedalus/` from
 [`delonghi-ha`](https://github.com/sk7n4k3d/delonghi-ha). Full history lives
 upstream; the Daedalus entries are reproduced here for HACS.
 
+## [0.5.4] — 2026-12-14
+
+- **Pilote Espresso ECAM47080 (opt-in, désactivé par défaut).** Nouveau module
+  `brew_pilot.py` et bouton d'action « ECAM47080 Espresso pilot » sur la page de
+  l'appareil. Chemin d'extraction réservé au test assisté en présence du
+  propriétaire de la machine : aucune commande de brew n'est envoyée sans que le
+  pilote ait été activé explicitement. Amont `sk7n4k3d/delonghi-ha#122`
+  (`b49177a`).
+- **Nom de recette 15 « Cappuccino Mix » sur ECAM47070.** Le compteur concerné
+  garde son identité, seul le libellé change ; nom retenu sur preuve télémétrique.
+  Amont `sk7n4k3d/delonghi-ha#133` / `#134`.
+
 ## [0.5.3] — 2026-12-13
 
 - **PrimaDonna Aromatic ECAM63070 : compteurs *Galão* et *Latte Macchiato*.**
