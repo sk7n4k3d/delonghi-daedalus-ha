@@ -1,0 +1,47 @@
+name: Upstream sync check
+
+# Garde-fous du miroir : le code de custom_components/delonghi_daedalus doit
+# rester identique octet pour octet à l'amont (sk7n4k3d/delonghi-ha, master),
+# SAUF manifest.json. Historique : le 14/12/2026, une release PR portée par un
+# agent IA contenait 13 fichiers tronqués par le transport MCP — la CI HACS/
+# hassfest était verte car elle ne regarde pas le code Python. Ce job est la
+# seule vérification qui compte.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 'Ref amont à comparer (défaut: master)'
+        default: 'master'
+
+jobs:
+  diff-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout upstream delonghi-ha
+        uses: actions/checkout@v4
+        with:
+          repository: sk7n4k3d/delonghi-ha
+          ref: ${{ github.event.inputs.upstream_ref || 'master' }}
+          path: .upstream
+          sparse-checkout: custom_components/delonghi_daedalus
+          sparse-checkout-cone-mode: false
+
+      - name: Byte-for-byte diff (manifest.json excepté)
+        run: |
+          if diff -r -x manifest.json \
+               .upstream/custom_components/delonghi_daedalus \
+               custom_components/delonghi_daedalus > /tmp/diff.txt; then
+            echo "Miroir identique à l'amont (manifest excepté) — OK."
+          else
+            echo "::error::Le miroir DIVERGE de l'amont — sync incomplète ou fichiers tronqués."
+            echo "--- Fichiers différents :"
+            grep -E '^(diff|Only in|Binary files)' /tmp/diff.txt | sort -u || true
+            echo "--- Premières lignes du diff :"
+            head -60 /tmp/diff.txt
+            exit 1
+          fi
