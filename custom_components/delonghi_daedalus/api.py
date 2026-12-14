@@ -1,173 +1,12 @@
-            payload = await self._post_gigya(
-                "/accounts.login",
-                build_login_params_legacy(loginID=email, password=password, api_key=api_key),
-            )
-            return parse_login_response(payload)
-        except GigyaAuthError as exc:
-            message = _augment_400093(sanitize_text(exc), api_key)
-            if is_credential_error(exc):
-                raise DaedalusAuthError(message, login_error_code=exc.error_code) from None
-            raise DaedalusConnectionError(message) from None
-
-    async def _gigya_get_jwt(
-        self,
-        session_token: str,
-        api_key: str,
-        *,
-        session_secret: str | None = None,
-    ) -> str:
-        if session_secret:
-            try:
-                query, body, headers = build_jwt_app_request(
-                    session_token=session_token, session_secret=session_secret, api_key=api_key
                 )
-                payload = await self._post_gigya("/accounts.getJWT", body, query=query, headers=headers)
-                return parse_jwt_response(payload)
-            except GigyaAuthError as exc:
-                message = _augment_400093(sanitize_text(exc), api_key)
-                if is_transient_error(exc):
-                    raise DaedalusConnectionError(message) from None
-                if is_session_error(exc):
-                    raise DaedalusAuthError(message) from None
-                _LOGGER.debug("Daedalus: app-aligned getJWT rejected (%s), retrying legacy format", message)
-        try:
-            payload = await self._post_gigya(
-                "/accounts.getJWT",
-                build_jwt_request_params(session_token=session_token, api_key=api_key),
-            )
-            return parse_jwt_response(payload)
-        except GigyaAuthError as exc:
-            message = _augment_400093(sanitize_text(exc), api_key)
-            if is_session_error(exc):
-                raise DaedalusAuthError(message) from None
-            raise DaedalusConnectionError(message) from None
-
-    async def _post_gigya(
-        self,
-        path: str,
-        data: dict[str, str],
-        *,
-        query: dict[str, str] | None = None,
-        headers: dict[str, str] | None = None,
-    ) -> dict[str, Any]:
-        session = self._get_session()
-        url = f"{self._gigya_base_url}{path}"
-        try:
-            async with session.post(
-                url, data=data, params=query, headers=headers, timeout=_REQUEST_TIMEOUT, allow_redirects=False
-            ) as resp:
-                if 300 <= resp.status < 400:
-                    raise DaedalusConnectionError(f"Gigya request to {path} returned an unexpected redirect")
-                if resp.status in {408, 429} or resp.status >= 500:
-                    raise DaedalusConnectionError(f"Gigya request to {path} failed: HTTP {resp.status}")
-                payload = await resp.json(content_type=None)
-                if not isinstance(payload, dict):
-                    raise DaedalusConnectionError(f"Gigya request to {path} returned an invalid response")
-                if resp.status >= 400:
-                    # Some Gigya deployments send a 4xx with the application
-                    # code. Preserve the code so a credential refusal stops
-                    # both format fallback and pool probing.
-                    check_gigya_error(payload)
-                    raise DaedalusConnectionError(f"Gigya request to {path} failed: HTTP {resp.status}")
-                return payload
-        except (aiohttp.ClientError, TimeoutError, ValueError, RecursionError) as exc:
-            raise DaedalusConnectionError(f"Gigya request to {path} failed: {type(exc).__name__}") from None
-
-    def _get_session(self) -> aiohttp.ClientSession:
-        if self._session is None:
-            self._session = aiohttp.ClientSession(trace_configs=[_no_redirects_trace()])
-            self._owns_session = True
-        return self._session
-
-    @property
-    def http_session(self) -> aiohttp.ClientSession:
-        """Shared aiohttp session (used by the optional cloud telemetry path)."""
-        return self._get_session()
-
-    # ------------------------------------------------------------------ LAN --
-    def _get_lan_session(self) -> aiohttp.ClientSession:
-        if self._lan_session is None:
-            self._lan_session = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(force_close=True),
-                timeout=_REQUEST_TIMEOUT,
-                trace_configs=[_no_redirects_trace()],
-            )
-        return self._lan_session
-
-    async def probe_lan_fingerprint(self, *, host: str) -> str:
-        """Observe the TLS leaf certificate without sending any application data."""
-        register_lan_host(host)
-        try:
-            validate_lan_host(host)
-            context = await _get_trust_all_ssl_context()
-            async with asyncio.timeout(10):
-                _, writer = await asyncio.open_connection(host, LAN_WS_PORT, ssl=context)
-                try:
-                    ssl_object = writer.get_extra_info("ssl_object")
-                    certificate = ssl_object.getpeercert(binary_form=True) if ssl_object is not None else None
-                    if not certificate:
-                        raise DaedalusConnectionError("Machine TLS endpoint did not present a certificate")
-                    return hashlib.sha256(certificate).hexdigest()
-                finally:
-                    writer.close()
-        except (LanProtocolError, OSError) as exc:
-            raise DaedalusConnectionError(sanitize_text(f"LAN TLS probe failed: {exc}", host=host)) from None
-
-    async def connect_lan(
-        self,
-        *,
-        host: str,
-        serial_number: str,
-        jwt: str,
-        auth_message: str = "AUTH",
-        fingerprint: str | None = None,
-    ) -> DaedalusLanConnection:
-        """Open a LAN WS, perform AUTH, return a live connection handle.
-
-        Refuses to connect to a non-private / hostname target — see
-        `lan_protocol.validate_lan_host` for the rationale.
-
-        Issue #18 (mimasek71): some Eletta Ultra firmwares answer
-        `UNAUTHORIZED` to the `AUTH` frame and only accept the lowercase
-        `auth` Message. A rejection therefore triggers exactly one
-        reconnect with the lowercase spelling before escalating — a
-        proven rejection either way, so no extra credential attempts are
-        burned on a wrong JWT.
-        """
-        # Remember the host so the logger filter and every downstream
-        # sanitize_text scrub it even without the value in hand: aiohttp's
-        # own exception texts (chained via `from exc`, rendered in tracebacks
-        # and last_exception) repeat it — audit 2026-11-05 (F1/F2).
-        pin = aiohttp.Fingerprint(bytes.fromhex(normalize_fingerprint(fingerprint)))
-        register_lan_host(host)
-        try:
-            validate_lan_host(host)
-        except LanProtocolError as exc:
-            # The error echoes the host repr; scrub it at birth so no public
-            # channel (flow WARNING, UpdateFailed, diagnostics) ever carries
-            # it, IPv6 forms included.
-            raise DaedalusConnectionError(sanitize_text(str(exc), host=host)) from exc
-        try:
-            return await self._open_authed_ws(
-                host=host, serial_number=serial_number, jwt=jwt, auth_message=auth_message, pin=pin
-            )
-        except LanAuthRejectedError as first_exc:
-            if auth_message == "auth":
+            except LanAuthRejectedError as second_exc:
                 raise DaedalusAuthError(
-                    sanitize_text(f"LAN AUTH handshake rejected: {first_exc}", host=host, serial=serial_number)
-                ) from first_exc
-            _LOGGER.info(
-                "Daedalus: LAN AUTH frame rejected (%s), retrying once with lowercase 'auth' (#18)",
-                auth_message,
-            )
-            try:
-                return await self._open_authed_ws(
-                    host=host, serial_number=serial_number, jwt=jwt, auth_message="auth", pin=pin
-                )
-            except LanAuthRejectedError:
-                raise DaedalusAuthError(
-                    sanitize_text(f"LAN AUTH handshake rejected: {first_exc}", host=host, serial=serial_number)
-                ) from first_exc
+                    sanitize_text(
+                        f"LAN AUTH handshake rejected with both {auth_message!r} and 'auth': {second_exc}",
+                        host=host,
+                        serial_number=serial_number,
+                    )
+                ) from second_exc
 
     async def _open_authed_ws(
         self,
@@ -178,131 +17,150 @@
         auth_message: str,
         pin: aiohttp.Fingerprint,
     ) -> DaedalusLanConnection:
-        """Open one LAN WS and perform the AUTH handshake (no retry policy)."""
-        try:
-            async with asyncio.timeout(_REQUEST_TIMEOUT):
-                session = self._get_lan_session()
-                url = f"wss://{host}:{LAN_WS_PORT}/websocket/1.0.0?serial={serial_number}"
-                ws = await session.ws_connect(url, ssl=False, heartbeat=None,autoclose=True)
-        except asyncio.TimeoutError as exc:
-            raise DaedalusConnectionError(
-                sanitize_text(f"LAN TLS handshake timed out for {host}", host=host)
-            ) from exc
-        except (LanProtocolError, OSError) as exc:
-            raise DaedalusConnectionError(
-                sanitize_text(f"LAN TLS handshake failed: {exc}", host=host)
-            ) from exc
+        """One WS connect + AUTH attempt.
 
-        try:
-            frame = build_auth_frame(auth_message, jwt, serial_number)
-            await ws.send_bytes(frame)
-            response = await ws.receive(timeout=_REQUEST_TIMEOUT)
-        except (LanProtocolError, OSError, asyncio.TimeoutError) as exc:
-            await ws.close()
-            raise DaedalusConnectionError(
-                sanitize_text(f"LAN AUTH handshake failed: {exc}", host=host, serial=serial_number)
-            ) from exc
-
-        try:
-            decision = parse_auth_response(response.data)
-        except LanProtocolError as exc:
-            await ws.close()
-            raise DaedalusConnectionError(
-                sanitize_text(f"LAN AUTH response parse failed: {exc}", host=host, serial=serial_number)
-            ) from exc
-
-        if decision is not AuthDecision.AUTHORIZED:
-            await ws.close()
-            raise LanAuthRejectedError(
-                f"LAN AUTH rejected ({decision.value}) for serial {serial_number}"
-            )
-
-        return DaedalusLanConnection(ws, host=host, serial_number=serial_number)
-
-    async def login(
-        self,
-        email: str,
-        password: str,
-        api_key: str = GIGYA_API_KEY,
-        *,
-        secret: str | None = None,
-    ) -> GigyaLoginResult:
-        """Email + password -> login token + user data (read-only).
-
-        Two Gigya login formats are tried in order, then the secret is retried:
-
-        1. **App-aligned**: ``/accounts.login`` with a ``sig1`` HMAC-SHA1
-           signature over the canonicalised parameters (the secret the official
-           app sends). A ``400093`` here is treated as a *format* mismatch, not
-           a credential refusal, so format 2 is still tried.
-        2. **Legacy**: the plain ``/accounts.login`` (no signature).
-
-        If neither format succeeds outright, the secret is tried against both
-        again. The result is returned only when both formats *agree*; on any
-        disagreement a :class:`DaedalusConnectionError` (transient) is raised so
-        no false "invalid credentials" is shown.
-
-        ``secret`` is the Gigya account secret when configured; it is used for
-        the app-aligned signature and is never logged.
+        Raises `LanAuthRejectedError` (raw, caller decides escalation vs
+        lowercase retry) only on a parsed ``Response != OK``; every other
+        failure is a `DaedalusConnectionError`. The WS is closed on every
+        failure path — no socket leak per cycle (audit 2026-11-05).
         """
-        app_aligned: GigyaLoginResult | None = None
-        legacy: GigyaLoginResult | None = None
-
-        # Format 1: app-aligned signature (when a secret is available).
-        if secret:
-            try:
-                query, body, headers = build_login_app_request(
-                    loginID=email,
-                    password=password,
-                    api_key=api_key,
-                    secret=secret,
-                )
-                payload = await self._post_gigya("/accounts.login", body, query=query, headers=headers)
-                app_aligned = parse_login_response(payload)
-            except GigyaAuthError as exc:
-                message = _augment_400093(sanitize_text(exc), api_key)
-                # A credential refusal (bad email/password) is definitive: stop
-                # both format fallback and secret retry.  Treat only the
-                # app-aligned signature mismatch (400093) as a format issue and
-                # fall through to the legacy format.
-                if is_credential_error(exc):
-                    raise DaedalusAuthError(message, login_error_code=exc.error_code) from None
-                _LOGGER.debug("Daedalus: app-aligned login rejected (%s), retrying legacy format", message)
-
-        # Format 2: legacy (no signature).
+        url = build_lan_ws_url(host)
+        session = self._get_lan_session()
         try:
-            legacy = await self._login_legacy(email=email, password=password, api_key=api_key)
-        except DaedalusAuthError as exc:
-            # A legacy credential refusal is definitive too.
-            raise DaedalusAuthError(sanitize_text(str(exc)), login_error_code=exc.login_error_code) from None
+            async with asyncio.timeout(15):
+                # Some firmware closes the LAN socket on WebSocket PING (issue #12).
+                ws = await session.ws_connect(url, ssl=pin, heartbeat=None)
+        except aiohttp.ServerFingerprintMismatch:
+            raise DaedalusLanIdentityError(
+                "LAN certificate changed. Verify the machine identity and update the certificate in Reconfigure."
+            ) from None
+        except (aiohttp.ClientError, OSError) as exc:
+            # Both `{url}` and the aiohttp text carry the host — scrub here so
+            # the message is clean in EVERY channel, including the raw
+            # traceback HA prints for unexpected errors (no sanitizer runs
+            # at that point).
+            raise DaedalusConnectionError(sanitize_text(f"LAN WS connect to {url} failed: {exc}", host=host)) from exc
 
-        if app_aligned is not None:
-            # Both formats answered: they must agree on the account.
-            if app_aligned.user_id == legacy.user_id:
-                # Prefer the app-aligned result (it carries the richer data).
-                return app_aligned
-            raise DaedalusConnectionError(
-                sanitize_text("Gigya login formats disagree (app-aligned vs legacy)")
-            )
+        # H-daedalus-2 (audit 2026-05-08): split network failures from auth
+        # failures during the AUTH handshake. Transport errors map to
+        # DaedalusConnectionError (transient, no Gigya call), and only an
+        # explicit device-side rejection (a parsed frame with Response != OK,
+        # audit 2026-11-05) raises LanAuthRejectedError; malformed replies are
+        # transient too.
+        try:
+            # get_extra_info is also available on the minimum supported aiohttp.
+            _configure_lan_keepalive(ws)
+            await ws.send_str(build_auth_frame(serial_number=serial_number, jwt=jwt, message=auth_message))
+            raw = await ws.receive(timeout=10)
+            if raw.type not in (aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY):
+                await ws.close()
+                raise DaedalusConnectionError(
+                    sanitize_text(f"LAN AUTH: unexpected WS frame type {raw.type!r}", host=host)
+                )
+            response = parse_message(raw.data)
+            # Some machines omit the echo. When present, it must match the
+            # serial selected in setup before a rejection can trigger a retry.
+            echoed_serial = response.get("SerialNo", serial_number)
+            if not isinstance(echoed_serial, str) or echoed_serial.casefold() != serial_number.casefold():
+                message = "LAN endpoint reported a different machine serial number. Check the LAN address."
+                _LOGGER.error(message)
+                raise DaedalusLanSerialMismatchError(message)
+            connection_id = parse_auth_response(response)
+        except (aiohttp.ClientError, TimeoutError, OSError) as exc:
+            # TimeoutError (ws.receive timing out on a machine that accepts
+            # TCP but never answers the AUTH frame) and bare OSError (reset,
+            # TLS abort) used to escape ALL the handlers below: the ws was
+            # never closed and one socket leaked per 30 s cycle (audit
+            # 2026-11-05). TimeoutError ⊂ OSError since 3.11; named
+            # explicitly for clarity and older-runtime safety.
+            await ws.close()
+            raise DaedalusConnectionError(sanitize_text(f"LAN AUTH transport failed: {exc}", host=host)) from exc
+        except LanAuthRejectedError:
+            # Subclass of LanProtocolError: must be caught FIRST so the
+            # rejection propagates raw to connect_lan (which owns the
+            # lowercase retry / escalation) instead of being downgraded to
+            # a transient connection error below.
+            await ws.close()
+            raise
+        except LanProtocolError as exc:
+            # Garbled / incomplete reply (non-JSON, missing ConnectionId…):
+            # NOT proof of an auth problem — a rebooting machine or any
+            # service on port 443 of a mistyped IP lands here. Treat as
+            # transient so the coordinator retries next cycle instead of
+            # rotating JWTs needlessly or opening a reauth flow the user
+            # cannot act on (audit 2026-11-05).
+            await ws.close()
+            raise DaedalusConnectionError(sanitize_text(f"LAN AUTH got a malformed reply: {exc}", host=host)) from exc
+        except (DaedalusLanIdentityError, asyncio.CancelledError):
+            await ws.close()
+            raise
 
-        # Only the legacy format answered.
-        return legacy
+        return DaedalusLanConnection(ws=ws, connection_id=connection_id, auth_message=auth_message)
 
-    async def _login_legacy(
+
+class DaedalusLanConnection:
+    """Live LAN WebSocket with an authenticated ConnectionId."""
+
+    def __init__(
         self,
         *,
-        email: str,
-        password: str,
-        api_key: str,
-    ) -> GigyaLoginResult:
+        ws: aiohttp.ClientWebSocketResponse,
+        connection_id: int,
+        auth_message: str = "AUTH",
+    ) -> None:
+        self._ws = ws
+        self.connection_id = connection_id
+        self._reply_waiters: dict[str, tuple[str, asyncio.Future[dict[str, Any]]]] = {}
+        # Which Message spelling the machine actually accepted ("AUTH" or
+        # "auth", #18) — the coordinator persists it to skip the retry on
+        # the next reconnect.
+        self.auth_message = auth_message
+
+    @property
+    def closed(self) -> bool:
+        return self._ws.closed
+
+    async def close(self) -> None:
+        await self._ws.close()
+
+    async def send_command(
+        self,
+        *,
+        message: str,
+        params: dict[str, Any] | None = None,
+        request_id: str | None = None,
+    ) -> str:
+        """Send a command and return its generated RequestId.
+
+        H-daedalus-1 (audit 2026-05-08): ``build_command_frame`` enforces
+        a reserved-key guard against caller-supplied params overriding
+        ``Message`` / ``ConnectionId`` / ``RequestId`` and raises
+        ``LanProtocolError`` when violated. This wrapper used to catch
+        only ``aiohttp.ClientError`` so a malformed-param call from a
+        future service handler (e.g. ``delonghi_daedalus.send_raw``)
+        bubbled an opaque error AND lost the request_id mapping. We now
+        distinguish wire-format violations (``DaedalusError`` — caller
+        bug) from transport failures (``DaedalusConnectionError``).
+        """
+        request_id = request_id or generate_request_id()
         try:
-            payload = await self._post_gigya(
-                "/accounts.login",
-                build_login_params_legacy(loginID=email, password=password, api_key=api_key),
+            frame = build_command_frame(
+                message=message,
+                connection_id=self.connection_id,
+                request_id=request_id,
+                params=params,
             )
-            return parse_login_response(payload)
-        except GigyaAuthError as exc:
-            message = _augment_400093(sanitize_text(exc), api_key)
-            if is_credential_error(exc):
-                raise DaedalusAuthError(message, login_error_code=exc.error_code) from None
-            raise DaedalusConnectionError(message) from None
+        except LanProtocolError as exc:
+            raise DaedalusError(f"LAN command frame build rejected: {exc}") from exc
+        try:
+            await self._ws.send_str(frame)
+        except aiohttp.ClientError as exc:
+            raise DaedalusConnectionError(f"LAN send failed: {exc}") from exc
+        return request_id
+
+    async def request_reply(
+        self, *, request_id: str, message: str, reply_message: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send once and let the existing LAN listener deliver the matching reply."""
+        if request_id in self._reply_waiters:
+            raise DaedalusError("LAN request ID is already in use")
