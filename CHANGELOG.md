@@ -4,6 +4,25 @@ Packaging mirror of `custom_components/delonghi_daedalus/` from
 [`delonghi-ha`](https://github.com/sk7n4k3d/delonghi-ha). Full history lives
 upstream; the Daedalus entries are reproduced here for HACS.
 
+## [1.9.15] — 2026-12-14
+
+- **Alignement sur l'amont 1.9.15 (`aad28472`, tag `v1.9.15`).** Le miroir
+  adopte la nomenclature de versions de l'amont (1.9.x) : la numérotation
+  Daedalus 0.5.x s'arrête ici, les futures versions du miroir suivront les
+  releases `delonghi-ha`.
+- **Contenu Daedalus identique octet pour octet à l'amont.** L'amont a publié
+  la release 1.9.15 le 14/12/2026 (CI 7/7 verte, dont le job « Create
+  Release ») ; la seule PR de contenu, `sk7n4k3d/delonghi-ha#136` (ferme
+  `#135`), expose l'âge de l'instantané des compteurs (`snapshot_at` /
+  `snapshot_age_min`) sur les capteurs de compteur — elle ne touche que le
+  composant `delonghi_coffee`, absent de ce miroir. Le code
+  `custom_components/delonghi_daedalus/` de ce miroir est donc déjà conforme à
+  l'amont `aad28472` ; la présente release aligne uniquement la version
+  déclarée (`manifest.json` : 0.5.4 → 1.9.15) et ce journal.
+- Rappel : le pilote Espresso ECAM47080 (entré en 0.5.4, `brew_pilot.py`)
+  reste opt-in et désactivé par défaut, en attente du test assisté sur
+  l'appareil.
+
 ## [0.5.4] — 2026-12-14
 
 - **Pilote Espresso ECAM47080 (opt-in, désactivé par défaut).** Nouveau module
