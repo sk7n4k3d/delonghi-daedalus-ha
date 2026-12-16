@@ -20,10 +20,10 @@ jobs:
   diff-upstream:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Checkout upstream delonghi-ha
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: sk7n4k3d/delonghi-ha
           ref: ${{ github.event.inputs.upstream_ref || 'master' }}
